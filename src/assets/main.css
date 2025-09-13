@@ -1,0 +1,31 @@
+@import './base.css';
+
+:root {
+  --basecolor: #e8510c;
+  --basecolordark: #b7410a;
+}
+
+.error {
+  color: red;
+}
+.warn {
+  color: orange;
+}
+.ok {
+  color: #006
+}
+
+details {
+  summary {
+    color: var(--basecolordark);
+  }
+  &:open > *:not(summary) {
+    border-left: 2px solid var(--basecolor);
+    padding-left: 1em;
+    margin-left: 1em;
+    &:is(ul) {
+      padding-left: 2em;
+    }
+  }
+}
+

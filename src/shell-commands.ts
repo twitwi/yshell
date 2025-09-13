@@ -1,0 +1,339 @@
+import { ROOT_ID } from "yjs-datatools/ybox"
+import { getY, isYArray, isYMap, isYText, type YAny, YArray, YDoc, YMap, YText } from "yjs-datatools/ytools"
+import { yjs } from "./stores/persist"
+
+export function handleDotDot(path: string): string {
+  const parts = path.split('/').filter(p => p && p !== '.')
+  const newParts: string[] = []
+  for (const part of parts) {
+    if (part === '..') {
+      newParts.pop()
+    } else {
+      newParts.push(part)
+    }
+  }
+  return '/' + newParts.join('/')
+}
+
+const type = 'ytype'
+
+export type ShellState = {
+  cwd: string,
+  cwdType: string,
+  input: string,
+  output: string,
+  history: string[],
+  historyDelta: number,
+}
+
+
+export function updatecwdType(state: ShellState) {
+  if (state.cwd === '/') {
+    state.cwdType = 'root'
+    return
+  }
+  const y = getY(yjs.value.ydoc, state.cwd)
+  if (y === undefined) {
+    state.cwdType = 'lost'
+    return
+  }
+  if (isYMap(y)) {
+    state.cwdType = 'map'
+    return
+  }
+  if (isYArray(y)) {
+    state.cwdType = 'array'
+    return
+  }
+  if (isYText(y)) {
+    state.cwdType = 'text'
+    return
+  }
+  console.log("Unknown Y type", y)
+  state.cwdType = typeof y
+}
+
+
+export function inputSend(state: ShellState, programmatic?: string) {
+  const inputValue = programmatic ?? state.input
+  function commit() {
+    console.log("cwd", state.cwd, state.cwdType, programmatic)
+    if (programmatic) {
+      return
+    }
+    state.input = ''
+    updatecwdType(state)
+    state.history.unshift(inputValue)
+    state.historyDelta = -1
+  }
+  if (inputValue.includes(';')) {
+    for (const part of inputValue.split(';').map(p => p.trim()).filter(p => p)) {
+      inputSend(state, part)
+    }
+    commit()
+    return
+  }
+  //
+  const cwd = state.cwd
+  const ydoc = yjs.value?.ydoc
+  //
+  const [cmd, ...args] = inputValue.split(' ').filter(p => p)
+  if (cmd === undefined) {
+    return
+  }
+  function error(msg: string) {
+    state.output += `!!! ${msg}\n`
+  }
+  const commands: Record<string, ()=>void> = {
+    clear() {
+      state.output = ''
+      return commit()
+    },
+    help() {
+      state.output += `Commands: ${Object.keys(commands).join(' ')}\n`
+      return commit()
+    },
+    ls() {
+      if (cwd === '/') {
+        error(`Yjs root cannot be listed`)
+        return commit()
+      }
+      const current = getY(ydoc, cwd)
+      if (current === undefined) {
+        error(`Current working ${type} lost: ${cwd}`)
+        return commit()
+      }
+      if (isYMap(current)) {
+        state.output += `Keys: ${Array.from(current.keys()).join(' ')}\n`
+      } else if (isYArray(current)) {
+        state.output += `Length: ${current.length}\n`
+      } else if (isYText(current)) {
+        state.output += `Length: ${current.length}\nContent: "${current.toString()}"\n`
+      } else {
+        error(`Current working ${type} is not a map/array/text: ${cwd} (${state.cwdType})`)
+        return commit()
+      }
+      return commit()
+    },
+    cd() {
+      if (args.length === 0) {
+        state.cwd = '/'
+        return commit()
+      }
+      let tempcwd = cwd
+      if (args[0].startsWith('/')) {
+        tempcwd = '/'
+        args[0] = args[0].slice(1)
+      }
+      const current = getY(ydoc, tempcwd)
+      if (current === undefined) {
+        error(`Current working ${type} lost: ${cwd}`)
+        return commit()
+      }
+      const nextPath = handleDotDot(tempcwd + (tempcwd.endsWith('/') ? '' : '/') + args[0])
+      const next = getY(ydoc, nextPath)
+      if (next === undefined) {
+        error(`No such ${type}: ${nextPath}`)
+        return commit()
+      }
+      state.cwd = nextPath
+      return commit()
+    },
+    mkmap() {
+      let willCd = false
+      if (args[0] === 'cd' && args.length > 1) {
+        willCd = true
+        args.shift()
+      }
+      if (args.length !== 1) {
+        error('mkmap needs a name')
+        return commit()
+      }
+      const current = getY(ydoc, cwd)
+      if (current === undefined) {
+        error(`Current working ${type} lost: ${cwd}`)
+        return commit()
+      }
+      if (!isYMap(current)) {
+        error(`Current working ${type} is not a map: ${cwd} (${state.cwdType})`)
+        return commit()
+      }
+      const name = args[0]
+      if (current.has(name)) {
+        error(`Key already exists: ${name}`)
+        return commit()
+      }
+      current.set(name, new YMap<YAny>())
+      state.output += `Map created: ${name}\n`
+      if (willCd) {
+        state.cwd = cwd + (cwd.endsWith('/') ? '' : '/') + name
+      }
+      return commit()
+    },
+    mkarray() {
+      let willCd = false
+      if (args[0] === 'cd' && args.length > 1) {
+        willCd = true
+        args.shift()
+      }
+      if (args.length !== 1) {
+        error('mkarray needs a name')
+        return commit()
+      }
+      const current = getY(ydoc, cwd)
+      if (current === undefined) {
+        error(`Current working ${type} lost: ${cwd}`)
+        return commit()
+      }
+      if (!isYMap(current)) {
+        error(`Current working ${type} is not a map: ${cwd} (${state.cwdType})`)
+        return commit()
+      }
+      const name = args[0]
+      if (current.has(name)) {
+        error(`Key already exists: ${name}`)
+        return commit()
+      }
+      current.set(name, new YArray<YAny>())
+      state.output += `Array created: ${name}\n`
+      if (willCd) {
+        state.cwd = cwd + (cwd.endsWith('/') ? '' : '/') + name
+      }
+      return commit()
+    },
+    mktext() {
+      if (args.length !== 1) {
+        error('mkText needs a name')
+        return commit()
+      }
+      const current = getY(ydoc, cwd)
+      if (current === undefined) {
+        error(`Current working ${type} lost: ${cwd}`)
+        return commit()
+      }
+      if (!isYMap(current)) {
+        error(`Current working ${type} is not a map: ${cwd} (${state.cwdType})`)
+        return commit()
+      }
+      const name = args[0]
+      if (current.has(name)) {
+        error(`Key already exists: ${name}`)
+        return commit()
+      }
+      current.set(name, new YText())
+      state.output += `Text created: ${name}\n`
+      return commit()
+    },
+    initbox() {
+      let willCd = false
+      if (args[0] === 'cd') {
+        willCd = true
+        args.shift()
+      }
+      if (args.length !== 0) {
+        error('initbox takes no arguments')
+        return commit()
+      }
+      const current = getY(ydoc, cwd)
+      if (current === undefined) {
+        error(`Current working ${type} lost: ${cwd}`)
+        return commit()
+      }
+      if (!isYMap(current)) {
+        error(`Current working ${type} is not a map: ${cwd} (${state.cwdType})`)
+        return commit()
+      }
+      if ([...current.keys()].length > 0) {
+        error(`Current working ${type} is not empty: ${[...current.keys()].join(' ')}`)
+        return commit()
+      }
+      const root = new YMap<YAny>()
+      root.set('type', 'directory')
+      root.set('parent', '')
+      root.set('children', new YMap<YAny>())
+      root.set('ctime', Date.now())
+      root.set('mtime', Date.now())
+      current.set(ROOT_ID, root)
+
+      state.output += `Box created: ${cwd}/@\n`
+      if (willCd) {
+        state.cwd = cwd + (cwd.endsWith('/') ? '' : '/') + '@'
+      }
+      return commit()
+    },
+    initbox2() {
+      let willCd = false
+      if (args[0] === 'cd') {
+        willCd = true
+        args.shift()
+      }
+      if (args.length !== 0) {
+        error('initbox takes no arguments')
+        return commit()
+      }
+      const current = getY(ydoc, cwd)
+      if (current === undefined) {
+        error(`Current working ${type} lost: ${cwd}`)
+        return commit()
+      }
+      if (!isYMap(current)) {
+        error(`Current working ${type} is not a map: ${cwd} (${state.cwdType})`)
+        return commit()
+      }
+      if ([...current.keys()].length > 0) {
+        error(`Current working ${type} is not empty: ${[...current.keys()].join(' ')}`)
+        return commit()
+      }
+      const root = new YMap<YAny>()
+      root.set('type', 'directory')
+      root.set('parent', '')
+      root.set('children', new YMap<YAny>([['test.txt', 'id:TEST']]))
+      root.set('ctime', Date.now())
+      root.set('mtime', Date.now())
+      current.set(ROOT_ID, root)
+
+      const testFile = new YMap<YAny>()
+      testFile.set('type', 'text')
+      testFile.set('parent', ROOT_ID)
+      testFile.set('ctime', Date.now())
+      testFile.set('mtime', Date.now())
+      testFile.set('content', 'not so empty')
+      current.set('id:TEST', testFile)
+
+      state.output += `Box created: ${cwd}/@\n`
+      if (willCd) {
+        state.cwd = cwd + (cwd.endsWith('/') ? '' : '/') + '@'
+      }
+      return commit()
+    },
+    rm() {
+      if (args.length !== 1) {
+        error('delete needs a name')
+        return commit()
+      }
+      const current = getY(ydoc, cwd)
+      if (current === undefined) {
+        error(`Current working ${type} lost: ${cwd}`)
+        return commit()
+      }
+      if (!isYMap(current)) {
+        error(`Current working ${type} is not a map: ${cwd} (${state.cwdType})`)
+        return commit()
+      }
+      const name = args[0]
+      if (!current.has(name)) {
+        error(`No such key: ${name}`)
+        return commit()
+      }
+      current.delete(name)
+      state.output += `Deleted: ${name}\n`
+      return commit()
+    },
+  }
+  if (cmd in commands) {
+    return commands[cmd]()
+  } else {
+    error(`Unknown command: ${cmd}\n`)
+    return commit()
+  }
+}
