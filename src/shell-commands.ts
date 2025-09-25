@@ -95,7 +95,8 @@ export function inputSend(state: ShellState, programmatic?: string) {
     },
     ls() {
       if (cwd === '/') {
-        error(`Yjs root cannot be listed`)
+        const rootTypes = Array.from(ydoc?.share?.keys() ?? []).filter(Boolean)
+        state.output += `Yjs root: ${rootTypes.join(' ')}\n`
         return commit()
       }
       const current = getY(ydoc, cwd)
