@@ -312,6 +312,16 @@ export function inputSend(state: ShellState, programmatic?: string) {
         error('delete needs a name')
         return commit()
       }
+      const name = args[0]
+      if (cwd === '/') {
+        const rootTypes = Array.from(ydoc?.share?.keys() ?? []).filter(Boolean)
+        if (!rootTypes.includes(name)) {
+          error(`No such root key: ${name}`)
+          return commit()
+        }
+        error(`Root keys cannot be deleted, empty the type and reconnect instead`)
+        return commit()
+      }
       const current = getY(ydoc, cwd)
       if (current === undefined) {
         error(`Current working ${type} lost: ${cwd}`)
@@ -321,7 +331,6 @@ export function inputSend(state: ShellState, programmatic?: string) {
         error(`Current working ${type} is not a map: ${cwd} (${state.cwdType})`)
         return commit()
       }
-      const name = args[0]
       if (!current.has(name)) {
         error(`No such key: ${name}`)
         return commit()
