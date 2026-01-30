@@ -13,6 +13,7 @@ const shellState = reactive({
   cwdType: 'root' as string,
   input: '' as string,
   output: '' as string,
+  links: [] as string[],
   history: initHistory as string[],
   historyDelta: -1,
 } as ShellState)
@@ -50,6 +51,9 @@ function promptConfig() {
     <div :class="{ terminal: true, connected: yjsConnected }">
       <pre class="cwd">{{ shellState.cwd }} ({{ shellState.cwdType }})</pre>
       <input :disabled="!yjsConnected" class="input" type="text" v-model="shellState.input" @keydown.enter="doInputSend()" @keydown.up="historyMove(1)" @keydown.down="historyMove(-1)" />
+      <div class="links">
+        <a v-for="l in shellState.links" :key="l" :href="l" :title="l">{{ l }}</a>
+      </div>
       <pre class="output">{{ shellState.output }}</pre>
       <div class="filter"></div>
     </div>

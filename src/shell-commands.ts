@@ -1,6 +1,6 @@
 import { ROOT_ID } from "yjs-datatools/ybox"
-import { getY, isYArray, isYMap, isYText, type YAny, YArray, YDoc, YMap, YText } from "yjs-datatools/ytools"
-import { yjs } from "./stores/persist"
+import { getY, isYArray, isYMap, isYText, type YAny, YArray, YMap, YText } from "yjs-datatools/ytools"
+import { useLocalStore, yjs } from "./stores/persist"
 
 export function handleDotDot(path: string): string {
   const parts = path.split('/').filter(p => p && p !== '.')
@@ -22,6 +22,7 @@ export type ShellState = {
   cwdType: string,
   input: string,
   output: string,
+  links: string[],
   history: string[],
   historyDelta: number,
 }
@@ -57,7 +58,7 @@ export function updatecwdType(state: ShellState) {
 export function inputSend(state: ShellState, programmatic?: string) {
   const inputValue = programmatic ?? state.input
   function commit() {
-    console.log("cwd", state.cwd, state.cwdType, programmatic)
+    //console.log("cwd", state.cwd, state.cwdType, programmatic)
     if (programmatic) {
       return
     }
@@ -94,14 +95,15 @@ export function inputSend(state: ShellState, programmatic?: string) {
       return commit()
     },
     ls() {
-      if (cwd === '/') {
+      const path = [cwd, ...args].join('/').replace(/^\/\//, '/').trim()
+      if (path === '/') {
         const rootTypes = Array.from(ydoc?.share?.keys() ?? []).filter(Boolean)
         state.output += `Yjs root: ${rootTypes.join(' ')}\n`
         return commit()
       }
-      const current = getY(ydoc, cwd)
+      const current = getY(ydoc, path)
       if (current === undefined) {
-        error(`Current working ${type} lost: ${cwd}`)
+        error(`Current working ${type} lost: ${path} (${typeof current})`)
         return commit()
       }
       if (isYMap(current)) {
@@ -110,8 +112,12 @@ export function inputSend(state: ShellState, programmatic?: string) {
         state.output += `Length: ${current.length}\n`
       } else if (isYText(current)) {
         state.output += `Length: ${current.length}\nContent: "${current.toString()}"\n`
+      } else if (typeof current === 'string') {
+        state.output += `String: "${current}"\n`
+      } else if (typeof current === 'number') {
+        state.output += `Number: ${current}\n`
       } else {
-        error(`Current working ${type} is not a map/array/text: ${cwd} (${state.cwdType})`)
+        error(`Element ${type} is not a map/array/text: ${path} (cwd ${cwd} type ${state.cwdType}) (${typeof current})`)
         return commit()
       }
       return commit()
@@ -269,7 +275,7 @@ export function inputSend(state: ShellState, programmatic?: string) {
         args.shift()
       }
       if (args.length !== 0) {
-        error('initbox takes no arguments')
+        error('initbox2 takes no arguments')
         return commit()
       }
       const current = getY(ydoc, cwd)
@@ -298,7 +304,10 @@ export function inputSend(state: ShellState, programmatic?: string) {
       testFile.set('parent', ROOT_ID)
       testFile.set('ctime', Date.now())
       testFile.set('mtime', Date.now())
-      testFile.set('content', 'not so empty')
+      const content = new YText()
+      testFile.set('content', content)
+      content.insert(0, 'This is a test file in the Yjs box.\nYou can edit it using Cody.js VSCode extension.\n')
+      //testFile.set('content', 'not so empty')
       current.set('id:TEST', testFile)
 
       state.output += `Box created: ${cwd}/@\n`
@@ -337,6 +346,26 @@ export function inputSend(state: ShellState, programmatic?: string) {
       }
       current.delete(name)
       state.output += `Deleted: ${name}\n`
+      return commit()
+    },
+    openbox() {
+      const current = getY(ydoc, cwd)
+      if (current === undefined) {
+        error(`Current working ${type} lost: ${cwd}`)
+        return commit()
+      }
+      if (!isYMap(current)) {
+        error(`Current working ${type} is not a map: ${cwd} (${state.cwdType})`)
+        return commit()
+      }
+      if (!current.has(ROOT_ID)) {
+        error(`No box found at current working ${type}: ${cwd}`)
+        return commit()
+      }
+      const local = useLocalStore()
+      const cfg = local.config // ws://localhost:1234::TEST/cody::TEST_cody
+      const url = `vscode://twitwi-heeere.codyjs/${cfg}::${cwd}`
+      state.links.push(url)
       return commit()
     },
   }
