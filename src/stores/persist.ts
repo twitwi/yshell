@@ -23,8 +23,8 @@ export const yjsError = ref('')
 export const yjs = ref(undefined as undefined | ReturnType<typeof setupYjs>)
 
 export async function doConnect(onlyDisconnect: boolean = false) {
-  if (yjs.value) {
-    console.log(yjs.value.ws.connected, yjs.value.ws.wsconnecting)
+  if (yjs.value && yjs.value.ws) {
+    console.log(yjs.value.ws.wsconnected, yjs.value.ws.wsconnecting)
     yjs.value.ws.disconnect()
     yjs.value.ws.destroy()
     yjsStatus.value = 'disconnected'
@@ -40,9 +40,12 @@ export async function doConnect(onlyDisconnect: boolean = false) {
     return
   }
   yjsStatus.value = 'setting up'
-  let newyjs = setupYjs(yjsParsedConfig.value, { indexeddb: false })
+  const newyjs = setupYjs(yjsParsedConfig.value, { indexeddb: false })
+  if (!newyjs.ws) {
+    throw new Error('WebSocketProvider not set up')
+  }
   yjsStatus.value = 'waiting for connection'
-  newyjs = await connected(newyjs)
+  await connected(newyjs)
   yjsStatus.value = 'connected'
   const deco = () => {
     yjsStatus.value = 'disconnected'

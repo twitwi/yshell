@@ -1,6 +1,7 @@
 import { ROOT_ID } from "yjs-datatools/ybox"
-import { getY, isYArray, isYMap, isYText, type YAny, YArray, YMap, YText } from "yjs-datatools/ytools"
+import { getY, isYArray, isYMap, isYText, type YAny, YArray, YDoc, YMap, YText } from "yjs-datatools/ytools"
 import { useLocalStore, yjs } from "./stores/persist"
+import { assert } from "@vueuse/core"
 
 export function handleDotDot(path: string): string {
   const parts = path.split('/').filter(p => p && p !== '.')
@@ -31,6 +32,10 @@ export type ShellState = {
 export function updatecwdType(state: ShellState) {
   if (state.cwd === '/') {
     state.cwdType = 'root'
+    return
+  }
+  if (yjs.value === undefined) {
+    state.cwdType = 'lost'
     return
   }
   const y = getY(yjs.value.ydoc, state.cwd)
@@ -77,6 +82,9 @@ export function inputSend(state: ShellState, programmatic?: string) {
   //
   const cwd = state.cwd
   const ydoc = yjs.value?.ydoc
+  function assertHas(ydoc: YDoc | undefined) : asserts ydoc is YDoc {
+    assert(ydoc !== undefined)
+  }
   //
   const [cmd, ...args] = inputValue.split(' ').filter(p => p)
   if (cmd === undefined) {
@@ -95,6 +103,7 @@ export function inputSend(state: ShellState, programmatic?: string) {
       return commit()
     },
     ls() {
+      assertHas(ydoc)
       const path = [cwd, ...args].join('/').replace(/^\/\//, '/').trim()
       if (path === '/') {
         const rootTypes = Array.from(ydoc?.share?.keys() ?? []).filter(Boolean)
@@ -123,6 +132,7 @@ export function inputSend(state: ShellState, programmatic?: string) {
       return commit()
     },
     cd() {
+      assertHas(ydoc)
       if (args.length === 0) {
         state.cwd = '/'
         return commit()
@@ -147,6 +157,7 @@ export function inputSend(state: ShellState, programmatic?: string) {
       return commit()
     },
     mkmap() {
+      assertHas(ydoc)
       let willCd = false
       if (args[0] === 'cd' && args.length > 1) {
         willCd = true
@@ -178,6 +189,7 @@ export function inputSend(state: ShellState, programmatic?: string) {
       return commit()
     },
     mkarray() {
+      assertHas(ydoc)
       let willCd = false
       if (args[0] === 'cd' && args.length > 1) {
         willCd = true
@@ -209,6 +221,7 @@ export function inputSend(state: ShellState, programmatic?: string) {
       return commit()
     },
     mktext() {
+      assertHas(ydoc)
       if (args.length < 1) {
         error('mkText needs a name')
         return commit()
@@ -236,6 +249,7 @@ export function inputSend(state: ShellState, programmatic?: string) {
       return commit()
     },
     mkstring() {
+      assertHas(ydoc)
       let force = false
       if (args[0] === '-f') {
         args.shift()
@@ -265,6 +279,7 @@ export function inputSend(state: ShellState, programmatic?: string) {
       return commit()
     },
     initbox() {
+      assertHas(ydoc)
       let willCd = false
       if (args[0] === 'cd') {
         willCd = true
@@ -302,6 +317,7 @@ export function inputSend(state: ShellState, programmatic?: string) {
       return commit()
     },
     initbox2() {
+      assertHas(ydoc)
       let willCd = false
       if (args[0] === 'cd') {
         willCd = true
@@ -350,6 +366,7 @@ export function inputSend(state: ShellState, programmatic?: string) {
       return commit()
     },
     unset() {
+      assertHas(ydoc)
       if (args.length !== 1) {
         error('delete needs a name')
         return commit()
@@ -373,6 +390,7 @@ export function inputSend(state: ShellState, programmatic?: string) {
       return commit()
     },
     rm() {
+      assertHas(ydoc)
       if (args.length !== 1) {
         error('delete needs a name')
         return commit()
@@ -405,6 +423,7 @@ export function inputSend(state: ShellState, programmatic?: string) {
       return commit()
     },
     openbox() {
+      assertHas(ydoc)
       const current = getY(ydoc, cwd)
       if (current === undefined) {
         error(`Current working ${type} lost: ${cwd}`)
