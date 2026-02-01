@@ -17,8 +17,8 @@ const theme = getTheme(color)
       <header>
         <nav>
           <NButtonGroup class="header">
-            <NButton style="flex:0;" >
-              <MyIcons class="plug" @click="() => { if (!yjsConnected) {doConnect()} else {doConnect(true)} }" :name="yjsConnected ? 'connected' : 'disconnected'" />
+            <NButton style="flex:0;" @click="() => { if (!yjsConnected) {doConnect()} else {doConnect(true)} }" >
+              <MyIcons class="plug" :name="yjsConnected ? 'connected' : 'disconnected'" />
             </NButton>
             <NButton v-bind="bindRouterLink('home')" style="flex: 1"><MyIcons name="terminal"/></NButton>
             <NButton v-bind="bindRouterLink('config')" style="flex: 0"><MyIcons name="settings"/><NIcon>
