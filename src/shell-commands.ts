@@ -209,7 +209,7 @@ export function inputSend(state: ShellState, programmatic?: string) {
       return commit()
     },
     mktext() {
-      if (args.length !== 1) {
+      if (args.length < 1) {
         error('mkText needs a name')
         return commit()
       }
@@ -227,8 +227,41 @@ export function inputSend(state: ShellState, programmatic?: string) {
         error(`Key already exists: ${name}`)
         return commit()
       }
-      current.set(name, new YText())
+      const ytxt = new YText()
+      if (args.length > 1) {
+        ytxt.insert(0, args.slice(1).join(' '))
+      }
+      current.set(name, ytxt)
       state.output += `Text created: ${name}\n`
+      return commit()
+    },
+    mkstring() {
+      let force = false
+      if (args[0] === '-f') {
+        args.shift()
+        force = true
+      }
+      if (args.length < 2) {
+        error('mkstring needs a name and a value')
+        return commit()
+      }
+      const current = getY(ydoc, cwd)
+      if (current === undefined) {
+        error(`Current working ${type} lost: ${cwd}`)
+        return commit()
+      }
+      if (!isYMap(current)) {
+        error(`Current working ${type} is not a map: ${cwd} (${state.cwdType})`)
+        return commit()
+      }
+      const name = args[0]
+      if (current.has(name) && !force) {
+        error(`Key already exists: ${name}`)
+        return commit()
+      }
+      const value = args.slice(1).join(' ')
+      current.set(name, value)
+      state.output += `String created: ${name}\n`
       return commit()
     },
     initbox() {
@@ -314,6 +347,29 @@ export function inputSend(state: ShellState, programmatic?: string) {
       if (willCd) {
         state.cwd = cwd + (cwd.endsWith('/') ? '' : '/') + '@'
       }
+      return commit()
+    },
+    unset() {
+      if (args.length !== 1) {
+        error('delete needs a name')
+        return commit()
+      }
+      const name = args[0]
+      const current = getY(ydoc, cwd)
+      if (current === undefined) {
+        error(`Current working ${type} lost: ${cwd}`)
+        return commit()
+      }
+      if (!isYMap(current)) {
+        error(`Current working ${type} is not a map: ${cwd} (${state.cwdType})`)
+        return commit()
+      }
+      if (!current.has(name)) {
+        error(`No such key: ${name}`)
+        return commit()
+      }
+      current.delete(name)
+      state.output += `Deleted: ${name}\n`
       return commit()
     },
     rm() {
