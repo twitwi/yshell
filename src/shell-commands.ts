@@ -105,11 +105,11 @@ export function inputSend(state: ShellState, programmatic?: string) {
     ls() {
       assertHas(ydoc)
       const path = [cwd, ...args].join('/').replace(/^\/\//, '/').trim()
-      if (path === '/') {
-        const rootTypes = Array.from(ydoc?.share?.keys() ?? []).filter(Boolean)
-        state.output += `Yjs root: ${rootTypes.join(' ')}\n`
-        return commit()
-      }
+      //if (path === '/') {
+      //  const rootTypes = Array.from(ydoc?.share?.keys() ?? []).filter(Boolean)
+      //  state.output += `Yjs root: ${rootTypes.join(' ')}\n`
+      //  return commit()
+      //}
       const current = getY(ydoc, path)
       if (current === undefined) {
         error(`Current working ${type} lost: ${path} (${typeof current})`)
